@@ -1,0 +1,36 @@
+{
+  "name": "node-red-contrib-kaifa-vkw",
+  "version": "0.1.0",
+  "description": "KAIFA MA309 / Vorarlberg Netz M-Bus DLMS USB reader for Node-RED on Linux / Venus OS",
+  "keywords": [
+    "node-red",
+    "kaifa",
+    "mbus",
+    "dlms",
+    "venus-os",
+    "vkw"
+  ],
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18"
+  },
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "kaifa-vkw": "nodes/kaifa-vkw.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "files": [
+    "nodes",
+    "lib",
+    "README.md",
+    "test"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/teefixx/node-red-contrib-kaifa-vkw.git"
+  }
+}
