@@ -1,0 +1,51 @@
+<script type="text/javascript">
+RED.nodes.registerType('kaifa-vkw',{
+    category:'input', color:'#c7dfc5', icon:'font-awesome/fa-bolt',
+    defaults:{
+        name:{value:''}, prefix:{value:'KAIFA-HAUS',required:true,validate:function(v){return /^[A-Za-z0-9_-]+$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);}},
+        device:{value:'',required:true},serial:{value:'',required:true},
+        baud:{value:2400,required:true,validate:RED.validators.number()},
+        autostart:{value:false},writeGlobals:{value:true},rawObis:{value:false},
+        probeMs:{value:12000,required:true,validate:RED.validators.number()},timeoutMs:{value:15000,required:true,validate:RED.validators.number()},reconnectMs:{value:5000,required:true,validate:RED.validators.number()},
+        freshPowerMs:{value:15000,required:true,validate:RED.validators.number()},freshEnergyMs:{value:30000,required:true,validate:RED.validators.number()}
+    },
+    credentials:{meterKey:{type:'password'}},inputs:1,outputs:2,
+    inputLabels:'start / stop',outputLabels:['Messwerte','Fehler'],
+    label:function(){return this.name||'KAIFA VKW';},
+    oneditprepare:function(){
+        const select=$('#kaifa-device-list');
+        function refresh(){
+            select.empty().append($('<option>').val('').text('USB-Adapter auswählen …'));
+            $.getJSON('kaifa-vkw/devices').done(function(devices){
+                devices.forEach(function(d){select.append($('<option>').val(d.device).text(d.device).data('serial',d.serial));});
+            }).fail(function(){select.append($('<option>').text('Liste nicht verfügbar – manuell eingeben').prop('disabled',true));});
+        }
+        select.on('change',function(){if(this.value){$('#node-input-device').val(this.value);$('#node-input-serial').val($(this).find(':selected').data('serial'));}});
+        $('#kaifa-refresh').on('click',refresh);refresh();
+    }
+});
+</script>
+<script type="text/html" data-template-name="kaifa-vkw">
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+    <div class="form-row"><label for="node-input-prefix">Global-Präfix</label><input type="text" id="node-input-prefix"></div>
+    <div class="form-row"><label for="kaifa-device-list">USB-Auswahl</label><select id="kaifa-device-list" style="width:55%"></select> <button type="button" class="red-ui-button" id="kaifa-refresh">↻</button></div>
+    <div class="form-row"><label for="node-input-device">Gerätepfad</label><input type="text" id="node-input-device" placeholder="/dev/serial/by-id/…"></div>
+    <div class="form-row"><label for="node-input-serial">USB-Serial</label><input type="text" id="node-input-serial"></div>
+    <div class="form-row"><label for="node-input-baud">Baudrate</label><input type="number" min="1" id="node-input-baud"> <span>8E1</span></div>
+    <div class="form-row"><label for="node-input-meterKey">AES-Schlüssel</label><input type="password" id="node-input-meterKey" autocomplete="new-password" placeholder="32 Hexzeichen"></div>
+    <div class="form-row"><label for="node-input-probeMs">Probe (ms)</label><input type="number" min="1" id="node-input-probeMs"></div>
+    <div class="form-row"><label for="node-input-timeoutMs">Timeout (ms)</label><input type="number" min="1" id="node-input-timeoutMs"></div>
+    <div class="form-row"><label for="node-input-reconnectMs">Retry (ms)</label><input type="number" min="1" id="node-input-reconnectMs"></div>
+    <div class="form-row"><label for="node-input-freshPowerMs">Leistung frisch (ms)</label><input type="number" min="1" id="node-input-freshPowerMs"></div>
+    <div class="form-row"><label for="node-input-freshEnergyMs">Energie frisch (ms)</label><input type="number" min="1" id="node-input-freshEnergyMs"></div>
+    <div class="form-row"><label for="node-input-autostart">Autostart</label><input type="checkbox" id="node-input-autostart" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-writeGlobals">Globale Werte</label><input type="checkbox" id="node-input-writeGlobals" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-rawObis">OBIS-Rohdaten</label><input type="checkbox" id="node-input-rawObis" style="width:auto"></div>
+</script>
+<script type="text/html" data-help-name="kaifa-vkw">
+    <p>KAIFA MA309 / VKW: liest verschlüsselte M-Bus/DLMS-Telegramme über einen USB-M-Bus-Adapter. Linux, Venus OS, 2400 Baud 8E1.</p>
+    <p><b>Eingang:</b> <code>msg.payload = "start"</code> oder <code>"stop"</code>. Autostart optional.</p>
+    <p><b>Ausgang 1:</b> <code>prefix/werte</code>, flache OBIS-Felder (z. B. <code>Leistung.Ein</code>, <code>Bezug.gesamt</code>) sowie Zeitstempel und Diagnose. Globale Felder bleiben kompatibel zum ursprünglichen Flow. Optional enthält <code>msg.obis</code> die erkannten OBIS-Rohdaten.</p>
+    <p><b>Ausgang 2:</b> <code>prefix/fehler</code> mit Fehlercode und Beschreibung. Bei Ausfall bleiben Messwerte erhalten; Aktualität wird separat angezeigt.</p>
+    <p>Der Zählerschlüssel ist ein Node-RED-Credential. Nur DLMS encryption-only (0x20/0x21, AES-128-CTR ohne Authentifizierungstag). Niemals zwei Leser am selben USB-Port betreiben.</p>
+</script>
