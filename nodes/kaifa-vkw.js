@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const createReader = require("../lib/usb-reader");
+const createStatus = require("../lib/status");
 
 function listDevices() {
     const result = [];
@@ -39,6 +40,15 @@ module.exports = function(RED) {
         };
         const freshPowerMs = n(config.freshPowerMs,15000), freshEnergyMs = n(config.freshEnergyMs,30000);
         let connected = false, active = false, closed = false, started = false, timer, powerAt, energyAt, count = 0, errors = 0;
+        const display = createStatus(config, freshPowerMs, freshEnergyMs);
+        let statusReady = false, lastStatus;
+        function resetStatus() { statusReady = false; lastStatus = undefined; display.reset(); }
+        function refreshStatus(now = Date.now()) {
+            if (!active || closed || !connected || !statusReady) return;
+            const status = display.render(now, diagnostic(now));
+            const signature = status.fill + "|" + status.text;
+            if (signature !== lastStatus) { node.status(status); lastStatus = signature; }
+        }
         const validPrefix = /^[A-Za-z0-9_-]+$/.test(prefix) && !["__proto__","constructor","prototype"].includes(prefix);
         const validFresh = [freshPowerMs,freshEnergyMs].every(v => Number.isInteger(v) && v>0 && v<=2147483647);
         function write(values) {
@@ -54,9 +64,9 @@ module.exports = function(RED) {
         }
         function updateDiagnostics() { if (!started) return; try { write(diagnostic()); } catch(e) { node.error(`KAIFA context: ${e.message}`); } }
         const reader = createReader(node, prefix, {
-            connected(value) { connected=value; updateDiagnostics(); },
+            connected(value) { connected=value; if (!value) resetStatus(); updateDiagnostics(); },
             invalid() { errors++; updateDiagnostics(); },
-            error(msg) { if(msg.payload.code !== "DLMS_NICHT_LESBAR") { errors++; updateDiagnostics(); } if(!closed) node.send([null,msg]); },
+            error(msg) { statusReady=false; lastStatus=undefined; if(msg.payload.code !== "DLMS_NICHT_LESBAR") { errors++; updateDiagnostics(); } if(!closed) node.send([null,msg]); },
             values(values, now, raw) {
                 if (closed || !active) return;
                 count++;
@@ -67,8 +77,9 @@ module.exports = function(RED) {
                 if (Number.isFinite(values["Leistung.Ein"]) && Number.isFinite(values["Leistung.Aus"])) values["Leistung.Netto"]=values["Leistung.Ein"]-values["Leistung.Aus"];
                 Object.assign(values,diagnostic(now));
                 write(values);
-                const net=values["Leistung.Netto"];
-                node.status({fill:"green",shape:"dot",text:Number.isFinite(net)?(net<0?`Einspeisung ${Math.abs(net)} W`:`Bezug ${net} W`):"Empfängt"});
+                display.capture(values, now);
+                statusReady=true;
+                refreshStatus(now);
                 const msg={topic:`${prefix}/werte`,payload:values};
                 if(raw) msg.obis=raw;
                 node.send([msg,null]);
@@ -81,7 +92,7 @@ module.exports = function(RED) {
                 node.status({fill:"red",shape:"ring",text:"Konfiguration prüfen"});
                 node.send([null,{topic:`${prefix}/fehler`,payload:{code:"KONFIG_UNGUELTIG",meldung:msg}}]); return;
             }
-            started=true; active=true; connected=false; powerAt=energyAt=undefined; updateDiagnostics();
+            started=true; active=true; connected=false; powerAt=energyAt=undefined; resetStatus(); updateDiagnostics();
             reader.start(settings);
         }
         function stop() { active=false; connected=false; reader.stop(); updateDiagnostics(); }
@@ -91,7 +102,7 @@ module.exports = function(RED) {
         });
         updateDiagnostics();
         node.status({fill:"grey",shape:"ring",text:"Gestoppt"});
-        timer=setInterval(()=>{ if(active) updateDiagnostics(); },1000);
+        timer=setInterval(()=>{ if(active) { updateDiagnostics(); refreshStatus(); } },1000);
         if(config.autostart===true) setImmediate(start);
         node.on("close", (removed,done) => {
             closed=true; active=false; connected=false; clearInterval(timer); updateDiagnostics();

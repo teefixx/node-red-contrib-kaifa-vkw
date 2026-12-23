@@ -36,8 +36,8 @@ test('Node integration: fragmented telegram, split output, globals, bad checksum
     const cp=require('node:child_process'); const {EventEmitter}=require('node:events'); const {PassThrough,Writable}=require('node:stream');
     const old=cp.spawn; let child, ctor, credentialDef;
     cp.spawn=()=>{const c=new EventEmitter();c.stdout=new PassThrough();c.stderr=new PassThrough();c.stdin=new Writable({write(_c,_e,cb){cb();}});c.stdin.on('finish',()=>setImmediate(()=>c.emit('close',0,null)));c.kill=()=>setImmediate(()=>c.emit('close',0,null));child=c;return c;};
-    const globalValues={},sent=[];
-    const RED={httpAdmin:{get(){}},auth:{needsPermission(){return()=>{};}},nodes:{createNode(n){const ee=new EventEmitter();n.on=ee.on.bind(ee);n.emit=ee.emit.bind(ee);n.context=()=>({global:{set(keys,vals){keys.forEach((k,i)=>globalValues[k]=vals[i]);}}});n.status=()=>{};n.error=e=>{throw Error(e);};n.send=m=>sent.push(m);n.credentials={meterKey:key.toString('hex')};},registerType(_t,c,opts){ctor=c;credentialDef=opts;}}};
+    const globalValues={},sent=[],statuses=[];
+    const RED={httpAdmin:{get(){}},auth:{needsPermission(){return()=>{};}},nodes:{createNode(n){const ee=new EventEmitter();n.on=ee.on.bind(ee);n.emit=ee.emit.bind(ee);n.context=()=>({global:{set(keys,vals){keys.forEach((k,i)=>globalValues[k]=vals[i]);}}});n.status=s=>statuses.push(s);n.error=e=>{throw Error(e);};n.send=m=>sent.push(m);n.credentials={meterKey:key.toString('hex')};},registerType(_t,c,opts){ctor=c;credentialDef=opts;}}};
     let n;
     try {
         require('../nodes/kaifa-vkw')(RED);assert.equal(credentialDef.credentials.meterKey.type,'password');
@@ -47,7 +47,21 @@ test('Node integration: fragmented telegram, split output, globals, bad checksum
         const a=apdu(plaintext());const f1=frame(a.subarray(0,20),0);const f2=frame(a.subarray(20),0x11);
         child.stdout.write(f1.subarray(0,5));child.stdout.write(Buffer.concat([f1.subarray(5),f2]));
         const m=sent.find(x=>x[0])[0];assert.equal(m.topic,'KAIFA-HAUS/werte');assert.equal(m.payload['Leistung.Netto'],1400);assert.equal(m.payload['Info.ErrorCount'],1);assert.equal(globalValues['KAIFA-HAUS.Leistung.Ein'],1650);assert.equal(globalValues['KAIFA-HAUS.Leistung.Netto'],1400);assert.ok(!Object.hasOwn(globalValues,'KAIFA-HAUS.Leistung'));assert.equal(globalValues['KAIFA-HAUS.Info.MeterFresh'],true);
+        assert.equal(statuses.at(-1).fill,'green');
+        assert.match(statuses.at(-1).text,/Bezug 1400 W \| ↓ 12345\.678 kWh \| Alter 0\.0\/0\.0 s/);
+        const before=sent.length;
+        const oldStatus=statuses.at(-1).text;
+        await new Promise(resolve=>setTimeout(resolve,1100));
+        assert.notEqual(statuses.at(-1).text,oldStatus);assert.equal(sent.length,before);
+        // A valid frame containing an unsupported DLMS profile must stay red until recovery.
+        child.stdout.write(frame(apdu(plaintext(),0x30),0x10));
+        assert.equal(statuses.at(-1).fill,'red');
+        await new Promise(resolve=>setTimeout(resolve,1100));
+        assert.equal(statuses.at(-1).fill,'red');
+        child.stdout.write(frame(apdu(plaintext()),0x10));
+        assert.equal(statuses.at(-1).fill,'green');
         n.emit('input',{payload:'stop'},null,()=>{});assert.equal(globalValues['KAIFA-HAUS.Info.MeterFresh'],false);
+        assert.equal(statuses.at(-1).fill,'grey');
         await new Promise(resolve=>n.emit('close',false,resolve));n=null;
     } finally {if(n) await new Promise(resolve=>n.emit('close',false,resolve));cp.spawn=old;}
 });

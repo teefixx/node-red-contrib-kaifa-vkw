@@ -6,6 +6,7 @@ RED.nodes.registerType('kaifa-vkw',{
         device:{value:'',required:true},serial:{value:'',required:true},
         baud:{value:2400,required:true,validate:RED.validators.number()},
         autostart:{value:false},writeGlobals:{value:true},rawObis:{value:false},
+        statusPower:{value:true}, statusVoltage:{value:false}, statusCurrent:{value:false}, statusImport:{value:true}, statusExport:{value:false}, statusAge:{value:true}, statusCounters:{value:false},
         probeMs:{value:12000,required:true,validate:RED.validators.number()},timeoutMs:{value:15000,required:true,validate:RED.validators.number()},reconnectMs:{value:5000,required:true,validate:RED.validators.number()},
         freshPowerMs:{value:15000,required:true,validate:RED.validators.number()},freshEnergyMs:{value:30000,required:true,validate:RED.validators.number()}
     },
@@ -41,11 +42,86 @@ RED.nodes.registerType('kaifa-vkw',{
     <div class="form-row"><label for="node-input-autostart">Autostart</label><input type="checkbox" id="node-input-autostart" style="width:auto"></div>
     <div class="form-row"><label for="node-input-writeGlobals">Globale Werte</label><input type="checkbox" id="node-input-writeGlobals" style="width:auto"></div>
     <div class="form-row"><label for="node-input-rawObis">OBIS-Rohdaten</label><input type="checkbox" id="node-input-rawObis" style="width:auto"></div>
+    <hr>
+    <div class="form-row"><b>Statusanzeige</b> <span style="font-size:0.9em">(unter der Node)</span></div>
+    <div class="form-row"><label for="node-input-statusPower" style="width:85%"><input type="checkbox" id="node-input-statusPower" style="width:auto;vertical-align:middle;margin-right:8px"> Nettoleistung (W)</label></div>
+    <div class="form-row"><label for="node-input-statusVoltage" style="width:85%"><input type="checkbox" id="node-input-statusVoltage" style="width:auto;vertical-align:middle;margin-right:8px"> Spannung L1/L2/L3 (V)</label></div>
+    <div class="form-row"><label for="node-input-statusCurrent" style="width:85%"><input type="checkbox" id="node-input-statusCurrent" style="width:auto;vertical-align:middle;margin-right:8px"> Strom L1/L2/L3 (A)</label></div>
+    <div class="form-row"><label for="node-input-statusImport" style="width:85%"><input type="checkbox" id="node-input-statusImport" style="width:auto;vertical-align:middle;margin-right:8px"> Bezugszählerstand (kWh)</label></div>
+    <div class="form-row"><label for="node-input-statusExport" style="width:85%"><input type="checkbox" id="node-input-statusExport" style="width:auto;vertical-align:middle;margin-right:8px"> Einspeisezählerstand (kWh)</label></div>
+    <div class="form-row"><label for="node-input-statusAge" style="width:85%"><input type="checkbox" id="node-input-statusAge" style="width:auto;vertical-align:middle;margin-right:8px"> Messwertalter (Leistung/Energie)</label></div>
+    <div class="form-row"><label for="node-input-statusCounters" style="width:85%"><input type="checkbox" id="node-input-statusCounters" style="width:auto;vertical-align:middle;margin-right:8px"> Telegramm- und Fehlerzähler</label></div>
+    <div class="form-tips">Nur die Anzeige ändert sich; Messwerte und globale Variablen bleiben unverändert. Bei vielen Feldern kann der Editor den Text kürzen.</div>
 </script>
 <script type="text/html" data-help-name="kaifa-vkw">
-    <p>KAIFA MA309 / VKW: liest verschlüsselte M-Bus/DLMS-Telegramme über einen USB-M-Bus-Adapter. Linux, Venus OS, 2400 Baud 8E1.</p>
-    <p><b>Eingang:</b> <code>msg.payload = "start"</code> oder <code>"stop"</code>. Autostart optional.</p>
-    <p><b>Ausgang 1:</b> <code>prefix/werte</code>, flache OBIS-Felder (z. B. <code>Leistung.Ein</code>, <code>Bezug.gesamt</code>) sowie Zeitstempel und Diagnose. Globale Felder bleiben kompatibel zum ursprünglichen Flow. Optional enthält <code>msg.obis</code> die erkannten OBIS-Rohdaten.</p>
-    <p><b>Ausgang 2:</b> <code>prefix/fehler</code> mit Fehlercode und Beschreibung. Bei Ausfall bleiben Messwerte erhalten; Aktualität wird separat angezeigt.</p>
-    <p>Der Zählerschlüssel ist ein Node-RED-Credential. Nur DLMS encryption-only (0x20/0x21, AES-128-CTR ohne Authentifizierungstag). Niemals zwei Leser am selben USB-Port betreiben.</p>
+    <p>Liest KAIFA MA309 (Vorarlberg Netz) über einen USB-M-Bus-Adapter aus und dekodiert verschlüsselte DLMS-Telegramme. Version 0.2.0 für Node-RED unter Linux / Venus OS.</p>
+    <h3>1. Voraussetzungen und Inbetriebnahme</h3>
+    <ul>
+        <li>Freigeschaltete M-Bus-Kundenschnittstelle, passender USB-M-Bus-Pegelwandler und individueller 128-Bit-Zählerschlüssel.</li>
+        <li>Node.js ab 18, Node-RED ab 3.0; Linux mit <code>/bin/sh</code>, <code>stty</code>, <code>cat</code> und <code>readlink</code>. Der Dienstbenutzer braucht Zugriff auf den Adapter. Unter Venus OS muss der Adapter von <code>serial-starter</code> ausgenommen sein.</li>
+        <li>USB-Adapter aus der Liste wählen (oder Gerätepfad und USB-Seriennummer manuell eintragen), Schlüssel eingeben und zunächst Autostart deaktivieren.</li>
+        <li>Alten Leser stoppen und dessen Autostart deaktivieren. Nie zwei Leser am selben USB-Port oder zwei Schreiber mit demselben globalen Präfix betreiben.</li>
+        <li>Debug-Nodes an beide Ausgänge anschliessen, deployen und <code>start</code> senden. Messwerte und nachgelagerte Steuerungen prüfen; erst dann Autostart aktivieren.</li>
+    </ul>
+    <h3>2. Konfiguration</h3>
+    <dl class="message-properties">
+        <dt>Name</dt><dd>Bezeichnung auf der Arbeitsfläche.</dd>
+        <dt>Global-Präfix</dt><dd>Namensraum der globalen Werte und Topics; Standard <code>KAIFA-HAUS</code>. Nur Buchstaben, Ziffern, Bindestrich und Unterstrich.</dd>
+        <dt>USB-Auswahl / Gerätepfad / USB-Serial</dt><dd>Bevorzugt stabiler <code>/dev/serial/by-id/…</code>-Pfad; alternativ by-path oder ttyUSB/ttyACM. Die Seriennummer wird vor dem Öffnen geprüft und muss zum Adapter passen. Mit ↻ die Liste aktualisieren.</dd>
+        <dt>Baudrate</dt><dd>2400 Baud als Standard; 8 Datenbits, gerade Parität, 1 Stoppbit (8E1) fest.</dd>
+        <dt>AES-Schlüssel</dt><dd>32 Hexzeichen, als Node-RED-Credential gespeichert, nicht als normale Flow-Eigenschaft. Credentials sichern und nicht veröffentlichen.</dd>
+        <dt>Probe / Timeout / Retry</dt><dd>12000 / 15000 / 5000 ms: Wartezeit auf erstes gültiges Telegramm, maximaler Abstand gültiger Telegramme und Pause bis zur Wiederverbindung.</dd>
+        <dt>Leistung frisch / Energie frisch</dt><dd>15000 / 30000 ms: maximal zulässiges Alter für Bezugsleistung bzw. Bezugsenergie. Nicht mit dem Telegramm-Timeout verwechseln.</dd>
+        <dt>Autostart</dt><dd>Start bei Deploy oder Neustart; Standard aus.</dd>
+        <dt>Globale Werte</dt><dd>Standard ein. Schreibt Messwerte und Diagnose zusätzlich in den globalen Kontext. Bei aus bleiben beide Ausgänge aktiv; vorhandene globale Werte werden nicht gelöscht.</dd>
+        <dt>OBIS-Rohdaten</dt><dd>Optional <code>msg.obis</code> mit erkannten OBIS-Codes, Datentyp, Rohwert und ggf. Skalierung/Einheit; nicht im globalen Kontext. Kann Zähleridentifikatoren enthalten.</dd>
+    </dl>
+    <h3>3. Statusanzeige</h3>
+    <p>Sieben Felder einzeln wählbar. Standard: Nettoleistung, Bezugszählerstand und Messwertalter. Beispiel:</p>
+    <p><code>Bezug 1400 W | ↓ 12345.678 kWh | Alter 0.0/0.0 s</code></p>
+    <ul>
+        <li><b>Nettoleistung:</b> Bezug minus Einspeisung; positives Ergebnis Bezug, negatives Einspeisung. Nur aus beiden Werten desselben Telegramms.</li>
+        <li><b>Spannung / Strom:</b> U in V bzw. I in A, Reihenfolge L1/L2/L3; nur vollständige Gruppen eines Telegramms.</li>
+        <li><b>↓ / ↑:</b> kumulierte Bezugs-/Einspeiseenergie in kWh, drei Dezimalstellen.</li>
+        <li><b>Alter:</b> Sekunden seit letztem gültigen Bezugsleistungs-/Bezugsenergiewert (P/E), in dieser Reihenfolge. Aktualisiert auch zwischen Telegrammen einmal pro Sekunde.</li>
+        <li><b>T / F:</b> Anzahl gültiger Telegramme und gezählter Fehler seit Erzeugung der Node.</li>
+    </ul>
+    <p>Für die Anzeige bleiben die letzten vollständigen Messwertgruppen der aktuellen Verbindung erhalten. Fehlende Gruppen erscheinen als —, abgelaufene als (alt). Spannung, Strom und Nettoleistung nutzen das Leistungs-Alterslimit, Zählerstände das Energie-Alterslimit. Bei Verbindungsverlust wird dieser Anzeigepuffer verworfen; globale Werte bleiben erhalten.</p>
+    <p>Grün: Daten aktuell; gelb: Verbindungsprüfung, fehlende oder alte Daten; rot: Betriebs-/Konfigurationsfehler; grau: gestoppt. Fehler- und Verbindungszustände haben Vorrang. Sind alle Felder abgewählt, erscheint Empfängt. Viele Felder können je nach Editoransicht abgeschnitten werden. Statusauswahl ändert weder Messwertausgabe noch globale Variablen.</p>
+    <h3>4. Eingang</h3>
+    <dl class="message-properties"><dt>msg.payload <span class="property-type">string</span></dt><dd><code>start</code> startet den Leser; <code>stop</code> beendet ihn und verhindert Wiederverbindungen. Andere Nachrichten werden ignoriert.</dd></dl>
+    <h3>5. Ausgänge</h3>
+    <ol class="node-ports">
+        <li>Messwerte (oben)<dl class="message-properties"><dt>msg.topic</dt><dd>Präfix/werte, z. B. KAIFA-HAUS/werte.</dd><dt>msg.payload <span class="property-type">object</span></dt><dd>Flache Schlüssel mit Punkt im Namen, nur erkannte Felder des aktuellen Telegramms plus Diagnose.</dd><dt class="optional">msg.obis <span class="property-type">object</span></dt><dd>Optionale Rohdaten.</dd></dl></li>
+        <li>Fehler (unten)<dl class="message-properties"><dt>msg.topic</dt><dd>Präfix/fehler.</dd><dt>msg.payload <span class="property-type">object</span></dt><dd>code, meldung und ggf. detail, hinweis, pruefungen, neuverbindungNachMs. Fehler können zur Vermeidung identischer Meldungen dedupliziert sein.</dd></dl></li>
+    </ol>
+    <h3>6. Messwerte und globale Variablen</h3>
+    <p>Im Payload sind die Feldnamen flach, z. B. <code>msg.payload["Leistung.Ein"]</code>. Global werden sie verschachtelt gespeichert, z. B. <code>global.get("KAIFA-HAUS.Leistung.Ein")</code> oder <code>global.get("KAIFA-HAUS").Leistung.Ein</code>. Der Präfix ist konfigurierbar.</p>
+    <dl class="message-properties">
+        <dt>Spannung.L1/L2/L3</dt><dd>Phasenspannungen in V.</dd>
+        <dt>Strom.L1/L2/L3</dt><dd>Phasenströme in A.</dd>
+        <dt>Leistung.Ein / Aus / Netto</dt><dd>Bezug, Einspeisung und Differenz in W.</dd>
+        <dt>Bezug.gesamt / Einspeisung.gesamt</dt><dd>Kumulierte Wirkenergie in kWh.</dd>
+        <dt>BlindenergieInduktiv_varh / BlindenergieKapazitiv_varh</dt><dd>Kumulierte Blindenergie in varh.</dd>
+        <dt>Leistungsfaktor</dt><dd>Falls vom Zähler übertragen.</dd>
+        <dt>Info.Datum / Uhrzeit / DatumUhrzeit / Zaehlernummer</dt><dd>Zählerzeit (soweit übertragen, inkl. UTC-Offset) und Zählernummer.</dd>
+        <dt>Info.LeistungUpdateMs / BezugUpdateMs</dt><dd>Lokale Empfangszeit in Unix-Millisekunden; nur bei gültigem zugehörigem Messwert aktualisiert.</dd>
+        <dt>Info.Connected / MeterFresh</dt><dd>Verbindung nach gültigem Telegramm; MeterFresh nur bei Verbindung und beiden frischen Bezugswerten.</dd>
+        <dt>Info.AgePowerS / AgeEnergyS</dt><dd>Alter in Sekunden; null vor dem ersten gültigen Messwert oder bei rückläufiger Systemzeit.</dd>
+        <dt>Info.TelegramCount / ErrorCount</dt><dd>Telegramm-/Fehlerzähler, einschliesslich erkannter Prüfsummen-/Decoderfehler und gemeldeter Betriebsfehler.</dd>
+    </dl>
+    <p>Fehlende Felder überschreiben keine globalen Werte. Diagnose wird während aktiver Abfrage sekündlich geschrieben; Stop setzt Connected/MeterFresh auf false. Die Werte selbst und deren letzte Zeitstempel bleiben erhalten. Nachgelagerte Steuerungen müssen Aktualität und Plausibilität prüfen, statt alte Werte als gültig anzunehmen.</p>
+    <h3>7. Fehlerbehebung</h3>
+    <ul>
+        <li><code>KONFIG_UNGUELTIG</code>: Schlüssel, Präfix, Gerätepfad, Seriennummer und positive Zeitgrenzen prüfen.</li>
+        <li><code>KAIFA_ADAPTER_NICHT_ERKANNT</code>: Details in <code>pruefungen</code> prüfen (fehlender Adapter, Rechte, belegter Port, keine Daten, Rahmen- oder Decoderfehler).</li>
+        <li><code>DLMS_NICHT_LESBAR</code>: Zählerschlüssel und Telegrammformat prüfen.</li>
+        <li><code>KAIFA_TELEGRAMM_TIMEOUT</code> / <code>USB_DATENSTROM_BEENDET</code>: Adapter, M-Bus-Verbindung und Freischaltung kontrollieren. Der Leser versucht automatisch eine Wiederverbindung.</li>
+        <li>Bei falschen Messwerten oder Einheiten OBIS-Rohdaten und Zählerformat prüfen. Rohdaten und Schlüssel vor Weitergabe anonymisieren.</li>
+    </ul>
+    <h3>8. Technische Grenzen</h3>
+    <p>M-Bus-Rahmen werden auf Länge und Prüfsumme geprüft und zusammengesetzt. Unterstützt werden DLMS encryption-only 0x20/0x21 mittels AES-128-CTR, ohne kryptografische Tag-Prüfung. Andere Profile werden abgelehnt. Zeitprüfung und Prüfsumme sind kein Authentizitätsnachweis. Sehr grosse 64-Bit-Energiewerte können bei Ausgabe als JavaScript-Zahl an Genauigkeit verlieren.</p>
+    <h3>9. Update und Referenzen</h3>
+    <p>Flows und Credentials sichern. Neue Version im Node-RED-userDir installieren; bei Bedarf den Dienst kontrolliert neu starten. Bestehende Node-Konfiguration bleibt bei normalem Paketupdate erhalten. Neue Statusoptionen verwenden für ältere Nodes ohne diese Felder die Standardwerte. Vor Produktivbetrieb Tests mit dem realen Zähler durchführen.</p>
+    <p><a href="https://github.com/teefixx/node-red-contrib-kaifa-vkw" target="_blank" rel="noopener noreferrer">GitHub-Repository, README und Quellcode</a></p>
 </script>
