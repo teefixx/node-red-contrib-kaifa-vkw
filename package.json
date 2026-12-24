@@ -10,7 +10,7 @@
     "venus-os",
     "vkw"
   ],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=18"
   },
