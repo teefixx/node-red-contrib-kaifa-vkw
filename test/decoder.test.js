@@ -63,6 +63,29 @@ test('Node integration: fragmented telegram, split output, globals, bad checksum
         n.emit('input',{payload:'stop'},null,()=>{});assert.equal(globalValues['KAIFA-HAUS.Info.MeterFresh'],false);
         assert.equal(statuses.at(-1).fill,'grey');
         await new Promise(resolve=>n.emit('close',false,resolve));n=null;
+        const valueOptions = {
+            "Leistung.Ein": {output:false, alias:"Netz.Bezug"},
+            "Leistung.Aus": {global:false},
+            "Leistung.Netto": {alias:"Bilanz"},
+            "Info.MeterFresh": {alias:"Aktuell"},
+            "Info.Connected": {global:false}
+        };
+        n = new ctor({device:"/dev/ttyUSB0",serial:"SYNTH",prefix:"Test",valueOptions});
+        n.emit("input",{payload:"start"});
+        child.stdout.write(frame(apdu(plaintext()),0x10));
+        const payload = sent.at(-1)[0].payload;
+        assert.equal(payload.Bilanz,1400);
+        assert.equal(payload["Leistung.Aus"],250);
+        assert.equal(payload.Aktuell,true);
+        assert.ok(!("Netz.Bezug" in payload) && !("Leistung.Ein" in payload));
+        assert.equal(globalValues["Test.Netz.Bezug"],1650);
+        assert.equal(globalValues["Test.Bilanz"],1400);
+        assert.ok(!("Test.Leistung.Aus" in globalValues));
+        await new Promise(resolve=>setTimeout(resolve,1100));
+        n.emit("input",{payload:"stop"});
+        assert.equal(globalValues["Test.Aktuell"],false);
+        assert.ok(!("Test.Info.Connected" in globalValues));
+        assert.ok(!("Test.Info.MeterFresh" in globalValues));
     } finally {if(n) await new Promise(resolve=>n.emit('close',false,resolve));cp.spawn=old;}
 });
 test('optional raw OBIS includes unknown registers with scale and unit',()=>{

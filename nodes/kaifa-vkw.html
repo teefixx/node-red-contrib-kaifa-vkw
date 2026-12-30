@@ -1,7 +1,51 @@
 <script type="text/javascript">
+(function(){
+const fields = [
+    "Leistung.Ein", "Leistung.Aus", "Leistung.Netto", "Leistungsfaktor",
+    "Spannung.L1", "Spannung.L2", "Spannung.L3", "Strom.L1", "Strom.L2", "Strom.L3",
+    "Bezug.gesamt", "Einspeisung.gesamt", "BlindenergieInduktiv_varh", "BlindenergieKapazitiv_varh",
+    "Info.Datum", "Info.Uhrzeit", "Info.DatumUhrzeit", "Info.Zaehlernummer",
+    "Info.LeistungUpdateMs", "Info.BezugUpdateMs", "Info.Connected", "Info.MeterFresh",
+    "Info.AgePowerS", "Info.AgeEnergyS", "Info.TelegramCount", "Info.ErrorCount"
+];
+
+function selectionError(options, keys) {
+    const used = {global: [], output: []};
+    for (const key of keys) {
+        const rule = options?.[key] || {};
+        const name = String(rule.alias ?? "").trim() || key;
+        if (name.split(".").some(part => !/^[a-zA-Z0-9_äöüÄÖÜß-]+$/.test(part) ||
+            ["__proto__", "prototype", "constructor"].includes(part))) {
+            return "Ungültiger Name für " + key;
+        }
+        for (const target of ["global", "output"]) {
+            if (rule[target] === false) continue;
+            const conflict = used[target].find(other => other === name || (target === "global" &&
+                (other.startsWith(name + ".") || name.startsWith(other + "."))));
+            if (conflict) return (target === "global" ? "Global" : "Ausgang 1") +
+                " – Namenskonflikt zwischen " + conflict + " und " + name;
+            used[target].push(name);
+        }
+    }
+    return "";
+}
+
+function readOptions() {
+    const options = {};
+    $('#kaifa-options tbody tr').each(function(){
+        const row = $(this);
+        const global = row.find('.global').prop('checked');
+        const output = row.find('.output').prop('checked');
+        const alias = row.find('input[type=text]').val().trim();
+        if (!global || !output || alias) options[row.data('key')] = {global, output, alias};
+    });
+    return options;
+}
+
 RED.nodes.registerType('kaifa-vkw',{
     category:'input', color:'#c7dfc5', icon:'font-awesome/fa-bolt',
     defaults:{
+        valueOptions:{value:{},validate:function(v){return !selectionError(v,fields);}},
         name:{value:''}, prefix:{value:'KAIFA-HAUS',required:true,validate:function(v){return /^[A-Za-z0-9_-]+$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);}},
         device:{value:'',required:true},serial:{value:'',required:true},
         baud:{value:2400,required:true,validate:RED.validators.number()},
@@ -13,7 +57,39 @@ RED.nodes.registerType('kaifa-vkw',{
     credentials:{meterKey:{type:'password'}},inputs:1,outputs:2,
     inputLabels:'start / stop',outputLabels:['Messwerte','Fehler'],
     label:function(){return this.name||'KAIFA VKW';},
+    oneditsave:function(){ this.valueOptions = readOptions(); },
     oneditprepare:function(){
+        const body = $('#kaifa-options tbody').empty();
+        for (const key of fields) {
+            const rule = this.valueOptions?.[key] || {};
+            const row = $('<tr>').data('key',key).appendTo(body);
+            $('<td>').text(key).appendTo(row);
+            for (const target of ['global','output']) {
+                $('<input type="checkbox">').addClass(target).prop('checked',rule[target] !== false)
+                    .attr('aria-label',key + (target === 'global' ? ' global' : ' Ausgang 1'))
+                    .appendTo($('<td>').appendTo(row));
+            }
+            $('<input type="text">').val(rule.alias || '').attr('aria-label','Alternativer Name für ' + key)
+                .appendTo($('<td>').appendTo(row));
+        }
+        function update() {
+            for (const target of ['global','output']) {
+                const count = body.find('.'+target+':checked').length;
+                $('#kaifa-all-'+target).prop('checked',count === fields.length)
+                    .prop('indeterminate',count > 0 && count < fields.length);
+            }
+            const error = selectionError(readOptions(), fields);
+            $('#kaifa-warning').text(error).toggle(!!error);
+        }
+        for (const target of ['global','output']) {
+            $('#kaifa-all-'+target).on('change',function(){
+                body.find('.'+target).prop('checked',this.checked);
+                update();
+            });
+        }
+        body.on('input change','input',update);
+        update();
+
         const select=$('#kaifa-device-list');
         function refresh(){
             select.empty().append($('<option>').val('').text('USB-Adapter auswählen …'));
@@ -25,6 +101,7 @@ RED.nodes.registerType('kaifa-vkw',{
         $('#kaifa-refresh').on('click',refresh);refresh();
     }
 });
+})();
 </script>
 <script type="text/html" data-template-name="kaifa-vkw">
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
@@ -43,6 +120,27 @@ RED.nodes.registerType('kaifa-vkw',{
     <div class="form-row"><label for="node-input-writeGlobals">Globale Werte</label><input type="checkbox" id="node-input-writeGlobals" style="width:auto"></div>
     <div class="form-row"><label for="node-input-rawObis">OBIS-Rohdaten</label><input type="checkbox" id="node-input-rawObis" style="width:auto"></div>
     <hr>
+    <div class="form-row"><b>Werte auswählen</b></div>
+    <div style="overflow:auto;max-height:380px">
+        <style>
+            #kaifa-options { width:100%; font-size:13px; border-spacing:0 }
+            #kaifa-options th { position:sticky; top:0; background:var(--red-ui-form-background,#fff) }
+            #kaifa-options td,#kaifa-options th { padding:4px; text-align:center }
+            #kaifa-options :is(td,th):first-child { text-align:left; overflow-wrap:anywhere }
+            #kaifa-options input[type=checkbox] { width:auto; margin:0 }
+            #kaifa-options input[type=text] { width:100%; min-width:105px }
+        </style>
+        <table id="kaifa-options">
+            <thead><tr><th>Standardname</th>
+                <th>Global<br><input type="checkbox" id="kaifa-all-global" aria-label="Alle global"></th>
+                <th>Ausgang 1<br><input type="checkbox" id="kaifa-all-output" aria-label="Alle an Ausgang 1"></th>
+                <th>Alternativer Name</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    <div id="kaifa-warning" role="alert" style="color:var(--red-ui-text-color-error,#c33)"></div>
+    <p>Leer lassen für den Standardnamen. Der Name gilt für beide Ziele. „Globale Werte“ schaltet alle globalen Schreibvorgänge gemeinsam ein oder aus.</p>
+    <hr>
     <div class="form-row"><b>Statusanzeige</b> <span style="font-size:0.9em">(unter der Node)</span></div>
     <div class="form-row"><label for="node-input-statusPower" style="width:85%"><input type="checkbox" id="node-input-statusPower" style="width:auto;vertical-align:middle;margin-right:8px"> Nettoleistung (W)</label></div>
     <div class="form-row"><label for="node-input-statusVoltage" style="width:85%"><input type="checkbox" id="node-input-statusVoltage" style="width:auto;vertical-align:middle;margin-right:8px"> Spannung L1/L2/L3 (V)</label></div>
@@ -54,7 +152,7 @@ RED.nodes.registerType('kaifa-vkw',{
     <div class="form-tips">Nur die Anzeige ändert sich; Messwerte und globale Variablen bleiben unverändert. Bei vielen Feldern kann der Editor den Text kürzen.</div>
 </script>
 <script type="text/html" data-help-name="kaifa-vkw">
-    <p>Liest KAIFA MA309 (Vorarlberg Netz) über einen USB-M-Bus-Adapter aus und dekodiert verschlüsselte DLMS-Telegramme. Version 0.2.0 für Node-RED unter Linux / Venus OS.</p>
+    <p>Liest KAIFA MA309 (Vorarlberg Netz) über einen USB-M-Bus-Adapter aus und dekodiert verschlüsselte DLMS-Telegramme.</p>
     <h3>1. Voraussetzungen und Inbetriebnahme</h3>
     <ul>
         <li>Freigeschaltete M-Bus-Kundenschnittstelle, passender USB-M-Bus-Pegelwandler und individueller 128-Bit-Zählerschlüssel.</li>
@@ -73,7 +171,7 @@ RED.nodes.registerType('kaifa-vkw',{
         <dt>Probe / Timeout / Retry</dt><dd>12000 / 15000 / 5000 ms: Wartezeit auf erstes gültiges Telegramm, maximaler Abstand gültiger Telegramme und Pause bis zur Wiederverbindung.</dd>
         <dt>Leistung frisch / Energie frisch</dt><dd>15000 / 30000 ms: maximal zulässiges Alter für Bezugsleistung bzw. Bezugsenergie. Nicht mit dem Telegramm-Timeout verwechseln.</dd>
         <dt>Autostart</dt><dd>Start bei Deploy oder Neustart; Standard aus.</dd>
-        <dt>Globale Werte</dt><dd>Standard ein. Schreibt Messwerte und Diagnose zusätzlich in den globalen Kontext. Bei aus bleiben beide Ausgänge aktiv; vorhandene globale Werte werden nicht gelöscht.</dd>
+        <dt>Globale Werte</dt><dd>Standard ein. Schreibt ausgewählte Messwerte und Diagnosen zusätzlich in den globalen Kontext. Bei aus bleiben beide Ausgänge aktiv; vorhandene globale Werte werden nicht gelöscht.</dd>
         <dt>OBIS-Rohdaten</dt><dd>Optional <code>msg.obis</code> mit erkannten OBIS-Codes, Datentyp, Rohwert und ggf. Skalierung/Einheit; nicht im globalen Kontext. Kann Zähleridentifikatoren enthalten.</dd>
     </dl>
     <h3>3. Statusanzeige</h3>
@@ -92,10 +190,13 @@ RED.nodes.registerType('kaifa-vkw',{
     <dl class="message-properties"><dt>msg.payload <span class="property-type">string</span></dt><dd><code>start</code> startet den Leser; <code>stop</code> beendet ihn und verhindert Wiederverbindungen. Andere Nachrichten werden ignoriert.</dd></dl>
     <h3>5. Ausgänge</h3>
     <ol class="node-ports">
-        <li>Messwerte (oben)<dl class="message-properties"><dt>msg.topic</dt><dd>Präfix/werte, z. B. KAIFA-HAUS/werte.</dd><dt>msg.payload <span class="property-type">object</span></dt><dd>Flache Schlüssel mit Punkt im Namen, nur erkannte Felder des aktuellen Telegramms plus Diagnose.</dd><dt class="optional">msg.obis <span class="property-type">object</span></dt><dd>Optionale Rohdaten.</dd></dl></li>
+        <li>Messwerte (oben)<dl class="message-properties"><dt>msg.topic</dt><dd>Präfix/werte, z. B. KAIFA-HAUS/werte.</dd><dt>msg.payload <span class="property-type">object</span></dt><dd>Ausgewählte Werte des aktuellen Telegramms und ausgewählte Diagnosen. Ohne passende Werte bleibt Ausgang 1 still, ausser wenn OBIS-Rohdaten mitgesendet werden.</dd><dt class="optional">msg.obis <span class="property-type">object</span></dt><dd>Optionale Rohdaten.</dd></dl></li>
         <li>Fehler (unten)<dl class="message-properties"><dt>msg.topic</dt><dd>Präfix/fehler.</dd><dt>msg.payload <span class="property-type">object</span></dt><dd>code, meldung und ggf. detail, hinweis, pruefungen, neuverbindungNachMs. Fehler können zur Vermeidung identischer Meldungen dedupliziert sein.</dd></dl></li>
     </ol>
     <h3>6. Messwerte und globale Variablen</h3>
+    <p>Für jeden Wert bestimmen <b>Global</b> und <b>Ausgang 1</b> unabhängig voneinander das Ziel. Die Checkboxen in der Kopfzeile wählen die ganze Spalte an oder ab. Standardmässig sind alle Werte für beide Ziele ausgewählt. Der Hauptschalter <b>Globale Werte</b> pausiert alle globalen Schreibvorgänge und erhält die Auswahl.</p>
+    <p>Ein leerer alternativer Name übernimmt den Standardnamen. Ein eingetragener Name gilt für beide Ziele. Beispiel für <code>Leistung.Ein</code> mit dem Namen <code>Netz.Bezug</code> sind <code>msg.payload["Netz.Bezug"]</code> und <code>global.get("KAIFA-HAUS.Netz.Bezug")</code>. Das globale Präfix wird automatisch vorangestellt. Erlaubt sind Buchstaben (A–Z, a–z, Umlaute und ß), Ziffern, Bindestrich und Unterstrich. Punkte trennen Pfadteile. Namen müssen je Ziel eindeutig sein. Global darf ein Wert keinen anderen Pfad enthalten, etwa <code>Netz</code> neben <code>Netz.Bezug</code>.</p>
+    <p>Abgewählte oder umbenannte globale Werte bleiben unter dem alten Namen stehen und werden dort nicht mehr aktualisiert. Prüfe deshalb die Zugriffe in nachfolgenden Flows, insbesondere für Peak Shaving und Aktualitätsprüfungen. Berechnungen, Statusanzeige, Fehlerausgang und die separate Option für <code>msg.obis</code> bleiben unabhängig von der Auswahl.</p>
     <p>Im Payload sind die Feldnamen flach, z. B. <code>msg.payload["Leistung.Ein"]</code>. Global werden sie verschachtelt gespeichert, z. B. <code>global.get("KAIFA-HAUS.Leistung.Ein")</code> oder <code>global.get("KAIFA-HAUS").Leistung.Ein</code>. Der Präfix ist konfigurierbar.</p>
     <dl class="message-properties">
         <dt>Spannung.L1/L2/L3</dt><dd>Phasenspannungen in V.</dd>
@@ -110,7 +211,7 @@ RED.nodes.registerType('kaifa-vkw',{
         <dt>Info.AgePowerS / AgeEnergyS</dt><dd>Alter in Sekunden; null vor dem ersten gültigen Messwert oder bei rückläufiger Systemzeit.</dd>
         <dt>Info.TelegramCount / ErrorCount</dt><dd>Telegramm-/Fehlerzähler, einschliesslich erkannter Prüfsummen-/Decoderfehler und gemeldeter Betriebsfehler.</dd>
     </dl>
-    <p>Fehlende Felder überschreiben keine globalen Werte. Diagnose wird während aktiver Abfrage sekündlich geschrieben; Stop setzt Connected/MeterFresh auf false. Die Werte selbst und deren letzte Zeitstempel bleiben erhalten. Nachgelagerte Steuerungen müssen Aktualität und Plausibilität prüfen, statt alte Werte als gültig anzunehmen.</p>
+    <p>Fehlende Felder überschreiben keine globalen Werte. Ausgewählte Diagnose wird während aktiver Abfrage sekündlich geschrieben; Stop setzt die aktivierten Werte Connected/MeterFresh bei eingeschalteter globaler Ausgabe auf false. Die Werte selbst und deren letzte Zeitstempel bleiben erhalten. Nachgelagerte Steuerungen müssen Aktualität und Plausibilität prüfen, statt alte Werte als gültig anzunehmen.</p>
     <h3>7. Fehlerbehebung</h3>
     <ul>
         <li><code>KONFIG_UNGUELTIG</code>: Schlüssel, Präfix, Gerätepfad, Seriennummer und positive Zeitgrenzen prüfen.</li>
@@ -122,6 +223,6 @@ RED.nodes.registerType('kaifa-vkw',{
     <h3>8. Technische Grenzen</h3>
     <p>M-Bus-Rahmen werden auf Länge und Prüfsumme geprüft und zusammengesetzt. Unterstützt werden DLMS encryption-only 0x20/0x21 mittels AES-128-CTR, ohne kryptografische Tag-Prüfung. Andere Profile werden abgelehnt. Zeitprüfung und Prüfsumme sind kein Authentizitätsnachweis. Sehr grosse 64-Bit-Energiewerte können bei Ausgabe als JavaScript-Zahl an Genauigkeit verlieren.</p>
     <h3>9. Update und Referenzen</h3>
-    <p>Flows und Credentials sichern. Neue Version im Node-RED-userDir installieren; bei Bedarf den Dienst kontrolliert neu starten. Bestehende Node-Konfiguration bleibt bei normalem Paketupdate erhalten. Neue Statusoptionen verwenden für ältere Nodes ohne diese Felder die Standardwerte. Vor Produktivbetrieb Tests mit dem realen Zähler durchführen.</p>
+    <p>Flows und Credentials sichern. Neue Version im Node-RED-userDir installieren; bei Bedarf den Dienst kontrolliert neu starten. Bestehende Node-Konfiguration bleibt bei normalem Paketupdate erhalten. Vor Produktivbetrieb Tests mit dem realen Zähler durchführen.</p>
     <p><a href="https://github.com/teefixx/node-red-contrib-kaifa-vkw" target="_blank" rel="noopener noreferrer">GitHub-Repository, README und Quellcode</a></p>
 </script>

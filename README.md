@@ -35,11 +35,19 @@ Node-RED neu starten. Alternativ lässt sich eine mit `npm pack` erstellte Paket
 - Die globale Ausgabe ist standardmässig aktiviert. Das Präfix `KAIFA-HAUS` lässt sich ändern und darf Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten.
 - Optional enthält `msg.obis` die erkannten OBIS-Codes, DLMS-Typen, Rohwerte und verfügbare Skalierungen und Einheiten. Binärfelder erscheinen als Hexstrings und 64-Bit-Ganzzahlen als Dezimalstrings.
 
+## Werte auswählen
+
+Für jeden Wert bestimmen **Global** und **Ausgang 1** unabhängig voneinander das Ziel. Die Checkboxen in der Kopfzeile wählen die ganze Spalte an oder ab. Standardmässig sind alle Werte für beide Ziele ausgewählt. Der Hauptschalter **Globale Werte** pausiert alle globalen Schreibvorgänge und erhält die Auswahl.
+
+Ein leerer alternativer Name übernimmt den Standardnamen. Ein eingetragener Name gilt für beide Ziele. Beispiel für `Leistung.Ein` mit dem Namen `Netz.Bezug` sind `msg.payload["Netz.Bezug"]` und `global.get("KAIFA-HAUS.Netz.Bezug")`. Das globale Präfix wird automatisch vorangestellt. Erlaubt sind Buchstaben (A–Z, a–z, Umlaute und ß), Ziffern, Bindestrich und Unterstrich. Punkte trennen Pfadteile. Namen müssen je Ziel eindeutig sein. Global darf ein Wert keinen anderen Pfad enthalten, etwa `Netz` neben `Netz.Bezug`.
+
+Abgewählte oder umbenannte globale Werte bleiben unter dem alten Namen stehen und werden dort nicht mehr aktualisiert. Prüfe deshalb die Zugriffe in nachfolgenden Flows, insbesondere für Peak Shaving und Aktualitätsprüfungen. Berechnungen, Statusanzeige, Fehlerausgang und die separate Option für `msg.obis` bleiben unabhängig von der Auswahl.
+
 ## Ausgänge
 
 ### 1. Messwerte
 
-Bei Standardpräfix lautet das Topic `KAIFA-HAUS/werte`. Der Payload enthält die Felder des empfangenen Telegramms als flache Schlüssel, etwa `msg.payload["Leistung.Ein"]`. Im globalen Kontext sind die Werte verschachtelt, etwa `global.get("KAIFA-HAUS").Leistung.Ein`.
+Bei Standardpräfix lautet das Topic `KAIFA-HAUS/werte`. Der Payload enthält die ausgewählten Felder des empfangenen Telegramms als flache Schlüssel, etwa `msg.payload["Leistung.Ein"]`. Im globalen Kontext sind die Werte verschachtelt, etwa `global.get("KAIFA-HAUS").Leistung.Ein`.
 
 | Feld | Einheit/Inhalt |
 | --- | --- |
@@ -59,7 +67,7 @@ Bei Standardpräfix lautet das Topic `KAIFA-HAUS/werte`. Der Payload enthält di
 | Info.TelegramCount | gültig dekodierte Telegramme seit Erzeugung der Node |
 | Info.ErrorCount | Prüfsummen-/Decoderfehler und gemeldete Betriebsfehler. wiederholte Betriebsfehler können dedupliziert sein |
 
-Fehlende Felder überschreiben keine Messwerte. Beim Stoppen bleiben Messwerte und Empfangszeiten erhalten. Der Node setzt `Info.Connected` und `Info.MeterFresh` auf `false`. Während der Abfrage aktualisiert er die Diagnosefelder im globalen Kontext jede Sekunde.
+Fehlende Felder überschreiben keine Messwerte. Beim Stoppen bleiben Messwerte und Empfangszeiten erhalten. Bei aktivierter globaler Ausgabe und entsprechender Auswahl setzt der Node `Info.Connected` und `Info.MeterFresh` auf `false`. Während der Abfrage aktualisiert er die ausgewählten Diagnosefelder im globalen Kontext jede Sekunde.
 
 ### 2. Fehler
 

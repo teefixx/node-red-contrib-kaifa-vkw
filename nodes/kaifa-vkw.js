@@ -4,6 +4,8 @@ const path = require("node:path");
 const createReader = require("../lib/usb-reader");
 const createStatus = require("../lib/status");
 
+const { fields, selectionError, select } = require("../lib/selection");
+
 function listDevices() {
     const result = [];
     for (const dir of ["/dev/serial/by-id", "/dev/serial/by-path"]) {
@@ -30,6 +32,8 @@ module.exports = function(RED) {
         const node = this;
         const prefix = String(config.prefix || "KAIFA-HAUS").trim();
         const ctx = node.context().global;
+        const options = config.valueOptions;
+        const invalidSelection = selectionError(options, fields);
         const writeGlobals = config.writeGlobals !== false;
         const n = (v,d) => v === undefined || v === "" ? d : Number(v);
         const settings = {
@@ -53,7 +57,8 @@ module.exports = function(RED) {
         const validFresh = [freshPowerMs,freshEnergyMs].every(v => Number.isInteger(v) && v>0 && v<=2147483647);
         function write(values) {
             if (!writeGlobals || !validPrefix) return;
-            const entries = Object.entries(values);
+            const entries = Object.entries(select(values, options, "global"));
+            if (!entries.length) return;
             ctx.set(entries.map(([k])=>`${prefix}.${k}`), entries.map(([,v])=>v));
         }
         function diagnostic(now = Date.now()) {
@@ -80,15 +85,17 @@ module.exports = function(RED) {
                 display.capture(values, now);
                 statusReady=true;
                 refreshStatus(now);
-                const msg={topic:`${prefix}/werte`,payload:values};
+                const payload = select(values, options, "output");
+                if (!raw && !Object.keys(payload).length) return;
+                const msg={topic:`${prefix}/werte`,payload};
                 if(raw) msg.obis=raw;
                 node.send([msg,null]);
             }
         });
         function start() {
             if (active || closed) return;
-            if (!validPrefix || !validFresh || !/^[0-9a-f]{32}$/i.test(settings.KAIFA_KEY_HEX) || !/^\/dev\/(?:tty(?:USB|ACM)\d+|serial\/by-(?:id|path)\/[^/\x00]+)$/.test(settings.SERIAL_DEVICE.trim()) || !settings.SERIAL_USB_SERIAL.trim() || ![settings.SERIAL_BAUD,settings.PROBE_TIMEOUT_MS,settings.TELEGRAM_TIMEOUT_MS,settings.RECONNECT_MS].every(v=>Number.isInteger(v)&&v>0&&v<=2147483647)) {
-                const msg="Präfix, USB-Gerät, Seriennummer, AES-Schlüssel oder Freshness-Konfiguration ungültig";
+            if (invalidSelection || !validPrefix || !validFresh || !/^[0-9a-f]{32}$/i.test(settings.KAIFA_KEY_HEX) || !/^\/dev\/(?:tty(?:USB|ACM)\d+|serial\/by-(?:id|path)\/[^/\x00]+)$/.test(settings.SERIAL_DEVICE.trim()) || !settings.SERIAL_USB_SERIAL.trim() || ![settings.SERIAL_BAUD,settings.PROBE_TIMEOUT_MS,settings.TELEGRAM_TIMEOUT_MS,settings.RECONNECT_MS].every(v=>Number.isInteger(v)&&v>0&&v<=2147483647)) {
+                const msg=invalidSelection || "Präfix, USB-Gerät, Seriennummer, AES-Schlüssel oder Freshness-Konfiguration ungültig";
                 node.status({fill:"red",shape:"ring",text:"Konfiguration prüfen"});
                 node.send([null,{topic:`${prefix}/fehler`,payload:{code:"KONFIG_UNGUELTIG",meldung:msg}}]); return;
             }
