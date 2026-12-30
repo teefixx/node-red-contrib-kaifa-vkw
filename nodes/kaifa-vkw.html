@@ -105,7 +105,7 @@ RED.nodes.registerType('kaifa-vkw',{
 </script>
 <script type="text/html" data-template-name="kaifa-vkw">
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
-    <div class="form-row"><label for="node-input-prefix">Global-Präfix</label><input type="text" id="node-input-prefix"></div>
+    <div class="form-row"><label for="node-input-prefix" style="width:auto;margin-right:8px">Präfix Globale Variable</label><input type="text" id="node-input-prefix" style="width:55%"></div>
     <div class="form-row"><label for="kaifa-device-list">USB-Auswahl</label><select id="kaifa-device-list" style="width:55%"></select> <button type="button" class="red-ui-button" id="kaifa-refresh">↻</button></div>
     <div class="form-row"><label for="node-input-device">Gerätepfad</label><input type="text" id="node-input-device" placeholder="/dev/serial/by-id/…"></div>
     <div class="form-row"><label for="node-input-serial">USB-Serial</label><input type="text" id="node-input-serial"></div>
@@ -117,7 +117,7 @@ RED.nodes.registerType('kaifa-vkw',{
     <div class="form-row"><label for="node-input-freshPowerMs">Leistung frisch (ms)</label><input type="number" min="1" id="node-input-freshPowerMs"></div>
     <div class="form-row"><label for="node-input-freshEnergyMs">Energie frisch (ms)</label><input type="number" min="1" id="node-input-freshEnergyMs"></div>
     <div class="form-row"><label for="node-input-autostart">Autostart</label><input type="checkbox" id="node-input-autostart" style="width:auto"></div>
-    <div class="form-row"><label for="node-input-writeGlobals">Globale Werte</label><input type="checkbox" id="node-input-writeGlobals" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-writeGlobals" style="width:auto;margin-right:8px">Globale Variable</label><input type="checkbox" id="node-input-writeGlobals" style="width:auto"></div>
     <div class="form-row"><label for="node-input-rawObis">OBIS-Rohdaten</label><input type="checkbox" id="node-input-rawObis" style="width:auto"></div>
     <hr>
     <div class="form-row"><b>Werte auswählen</b></div>
@@ -139,7 +139,7 @@ RED.nodes.registerType('kaifa-vkw',{
         </table>
     </div>
     <div id="kaifa-warning" role="alert" style="color:var(--red-ui-text-color-error,#c33)"></div>
-    <p>Leer lassen für den Standardnamen. Der Name gilt für beide Ziele. „Globale Werte“ schaltet alle globalen Schreibvorgänge gemeinsam ein oder aus.</p>
+    <p>Leer lassen für den Standardnamen. Der Name gilt für beide Ziele. „Globale Variable“ schaltet alle globalen Schreibvorgänge gemeinsam ein oder aus.</p>
     <hr>
     <div class="form-row"><b>Statusanzeige</b> <span style="font-size:0.9em">(unter der Node)</span></div>
     <div class="form-row"><label for="node-input-statusPower" style="width:85%"><input type="checkbox" id="node-input-statusPower" style="width:auto;vertical-align:middle;margin-right:8px"> Nettoleistung (W)</label></div>
@@ -152,7 +152,7 @@ RED.nodes.registerType('kaifa-vkw',{
     <div class="form-tips">Nur die Anzeige ändert sich; Messwerte und globale Variablen bleiben unverändert. Bei vielen Feldern kann der Editor den Text kürzen.</div>
 </script>
 <script type="text/html" data-help-name="kaifa-vkw">
-    <p>Liest KAIFA MA309 (Vorarlberg Netz) über einen USB-M-Bus-Adapter aus und dekodiert verschlüsselte DLMS-Telegramme.</p>
+    <p>Liest KAIFA MA309 (Vorarlberg Netz) über einen USB-M-Bus-Adapter aus und dekodiert verschlüsselte DLMS-Telegramme. Mit <b>Globale Variable</b> kannst du Messwerte und Diagnosen in allen Flows derselben Node-RED-Instanz verwenden, auch ohne Verbindung zu Ausgang 1.</p>
     <h3>1. Voraussetzungen und Inbetriebnahme</h3>
     <ul>
         <li>Freigeschaltete M-Bus-Kundenschnittstelle, passender USB-M-Bus-Pegelwandler und individueller 128-Bit-Zählerschlüssel.</li>
@@ -164,14 +164,15 @@ RED.nodes.registerType('kaifa-vkw',{
     <h3>2. Konfiguration</h3>
     <dl class="message-properties">
         <dt>Name</dt><dd>Bezeichnung auf der Arbeitsfläche.</dd>
-        <dt>Global-Präfix</dt><dd>Namensraum der globalen Werte und Topics; Standard <code>KAIFA-HAUS</code>. Nur Buchstaben, Ziffern, Bindestrich und Unterstrich.</dd>
-        <dt>USB-Auswahl / Gerätepfad / USB-Serial</dt><dd>Bevorzugt stabiler <code>/dev/serial/by-id/…</code>-Pfad; alternativ by-path oder ttyUSB/ttyACM. Die Seriennummer wird vor dem Öffnen geprüft und muss zum Adapter passen. Mit ↻ die Liste aktualisieren.</dd>
+        <dt>Präfix Globale Variable</dt><dd>Das Präfix ist der gemeinsame Name für die Werte eines Zählers im globalen Kontext. Standard ist <code>KAIFA-HAUS</code>. Verwende für jeden Zähler ein eigenes Präfix aus A–Z, a–z, Ziffern, Bindestrichen oder Unterstrichen. Das Präfix bestimmt auch die Topics <code>KAIFA-HAUS/werte</code> und <code>KAIFA-HAUS/fehler</code>, selbst bei deaktivierter globaler Ausgabe. Die Feldnamen in <code>msg.payload</code> bleiben unverändert.</dd>
+        <dt>USB-Auswahl und Gerätepfad</dt><dd>Wähle den Adapter aus der Liste. Die Node übernimmt Gerätepfad und USB-Serial. Mit ↻ aktualisierst du die Liste. Verwende möglichst <code>/dev/serial/by-id/…</code>. Damit kann Linux denselben Adapter auch nach einem Wechsel der USB-Buchse oder der ttyUSB-Nummer wieder zuordnen. Ein Pfad unter <code>/dev/serial/by-path/…</code> hängt vom Anschluss ab.</dd>
+        <dt>USB-Serial</dt><dd>Hier steht die Seriennummer des USB-Adapters. Die Zählernummer findest du separat unter <code>Info.Zaehlernummer</code>. Bei jedem Start und jedem Wiederverbindungsversuch prüft die Node den gespeicherten Gerätepfad und vergleicht die USB-Seriennummer. Sie öffnet den Adapter nur bei Übereinstimmung. Sie sucht andere Anschlüsse nicht automatisch nach der Seriennummer ab. Ist der Pfad ungültig oder hast du den Adapter ersetzt, wähle ihn erneut aus und übernimm die Änderung mit Deploy.</dd>
         <dt>Baudrate</dt><dd>2400 Baud als Standard; 8 Datenbits, gerade Parität, 1 Stoppbit (8E1) fest.</dd>
         <dt>AES-Schlüssel</dt><dd>32 Hexzeichen, als Node-RED-Credential gespeichert, nicht als normale Flow-Eigenschaft. Credentials sichern und nicht veröffentlichen.</dd>
         <dt>Probe / Timeout / Retry</dt><dd>12000 / 15000 / 5000 ms: Wartezeit auf erstes gültiges Telegramm, maximaler Abstand gültiger Telegramme und Pause bis zur Wiederverbindung.</dd>
         <dt>Leistung frisch / Energie frisch</dt><dd>15000 / 30000 ms: maximal zulässiges Alter für Bezugsleistung bzw. Bezugsenergie. Nicht mit dem Telegramm-Timeout verwechseln.</dd>
         <dt>Autostart</dt><dd>Start bei Deploy oder Neustart; Standard aus.</dd>
-        <dt>Globale Werte</dt><dd>Standard ein. Schreibt ausgewählte Messwerte und Diagnosen zusätzlich in den globalen Kontext. Bei aus bleiben beide Ausgänge aktiv; vorhandene globale Werte werden nicht gelöscht.</dd>
+        <dt>Globale Variable</dt><dd>Standardmässig aktiviert. Unter <b>Werte auswählen</b> legst du in der Spalte <b>Global</b> fest, welche Werte die Node schreibt. Beim Ausschalten bleiben beide Ausgänge und die gespeicherte Auswahl erhalten. Vorhandene globale Werte bleiben stehen und werden nicht weiter aktualisiert.</dd>
         <dt>OBIS-Rohdaten</dt><dd>Optional <code>msg.obis</code> mit erkannten OBIS-Codes, Datentyp, Rohwert und ggf. Skalierung/Einheit; nicht im globalen Kontext. Kann Zähleridentifikatoren enthalten.</dd>
     </dl>
     <h3>3. Statusanzeige</h3>
@@ -194,10 +195,15 @@ RED.nodes.registerType('kaifa-vkw',{
         <li>Fehler (unten)<dl class="message-properties"><dt>msg.topic</dt><dd>Präfix/fehler.</dd><dt>msg.payload <span class="property-type">object</span></dt><dd>code, meldung und ggf. detail, hinweis, pruefungen, neuverbindungNachMs. Fehler können zur Vermeidung identischer Meldungen dedupliziert sein.</dd></dl></li>
     </ol>
     <h3>6. Messwerte und globale Variablen</h3>
-    <p>Für jeden Wert bestimmen <b>Global</b> und <b>Ausgang 1</b> unabhängig voneinander das Ziel. Die Checkboxen in der Kopfzeile wählen die ganze Spalte an oder ab. Standardmässig sind alle Werte für beide Ziele ausgewählt. Der Hauptschalter <b>Globale Werte</b> pausiert alle globalen Schreibvorgänge und erhält die Auswahl.</p>
+    <p>Für jeden Wert bestimmen <b>Global</b> und <b>Ausgang 1</b> unabhängig voneinander das Ziel. Die Checkboxen in der Kopfzeile wählen die ganze Spalte an oder ab. Standardmässig sind alle Werte für beide Ziele ausgewählt. Der Hauptschalter <b>Globale Variable</b> pausiert alle globalen Schreibvorgänge und erhält die Auswahl.</p>
     <p>Ein leerer alternativer Name übernimmt den Standardnamen. Ein eingetragener Name gilt für beide Ziele. Beispiel für <code>Leistung.Ein</code> mit dem Namen <code>Netz.Bezug</code> sind <code>msg.payload["Netz.Bezug"]</code> und <code>global.get("KAIFA-HAUS.Netz.Bezug")</code>. Das globale Präfix wird automatisch vorangestellt. Erlaubt sind Buchstaben (A–Z, a–z, Umlaute und ß), Ziffern, Bindestrich und Unterstrich. Punkte trennen Pfadteile. Namen müssen je Ziel eindeutig sein. Global darf ein Wert keinen anderen Pfad enthalten, etwa <code>Netz</code> neben <code>Netz.Bezug</code>.</p>
     <p>Abgewählte oder umbenannte globale Werte bleiben unter dem alten Namen stehen und werden dort nicht mehr aktualisiert. Prüfe deshalb die Zugriffe in nachfolgenden Flows, insbesondere für Peak Shaving und Aktualitätsprüfungen. Berechnungen, Statusanzeige, Fehlerausgang und die separate Option für <code>msg.obis</code> bleiben unabhängig von der Auswahl.</p>
-    <p>Im Payload sind die Feldnamen flach, z. B. <code>msg.payload["Leistung.Ein"]</code>. Global werden sie verschachtelt gespeichert, z. B. <code>global.get("KAIFA-HAUS.Leistung.Ein")</code> oder <code>global.get("KAIFA-HAUS").Leistung.Ein</code>. Der Präfix ist konfigurierbar.</p>
+    <p>Beispiel für eine Function-Node in einem anderen Flow mit dem Standardpräfix und den Standardnamen. Aktiviere dafür <b>Global</b> bei <code>Leistung.Ein</code> und <code>Info.MeterFresh</code>.</p>
+    <pre>const zaehler = global.get("KAIFA-HAUS");
+if (!zaehler?.Info?.MeterFresh) return null;
+msg.payload = zaehler.Leistung?.Ein;
+return msg.payload === undefined ? null : msg;</pre>
+    <p>Einzelzugriff mit <code>global.get("KAIFA-HAUS.Leistung.Ein")</code>. Nach einem Wechsel des Präfixes auf <code>KAIFA-GARAGE</code> lautet der Zugriff <code>global.get("KAIFA-GARAGE.Leistung.Ein")</code>. Passe auch die Topic-Filter an. Die alten globalen Werte werden nicht gelöscht.</p>
     <dl class="message-properties">
         <dt>Spannung.L1/L2/L3</dt><dd>Phasenspannungen in V.</dd>
         <dt>Strom.L1/L2/L3</dt><dd>Phasenströme in A.</dd>

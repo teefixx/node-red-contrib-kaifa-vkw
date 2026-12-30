@@ -29,15 +29,15 @@ Node-RED neu starten. Alternativ lässt sich eine mit `npm pack` erstellte Paket
 
 ## Konfiguration
 
-- Gerätepfad unter `/dev/serial/by-id`, `/dev/serial/by-path`, `/dev/ttyUSB…` oder `/dev/ttyACM…`. Die USB-Seriennummer ist erforderlich.
+- Gerätepfad unter `/dev/serial/by-id`, `/dev/serial/by-path`, `/dev/ttyUSB…` oder `/dev/ttyACM…`. **USB-Serial** ist die Seriennummer des Adapters. Die Auswahl übernimmt Pfad und Seriennummer. Bei jedem Start und Wiederverbinden prüft die Node die Seriennummer am gespeicherten Pfad. Sie sucht andere Pfade nicht automatisch ab. Verwende möglichst `/dev/serial/by-id/…` und wähle den Adapter bei einem ungültigen Pfad oder nach Austausch erneut aus.
 - Serielle Schnittstelle mit 2400 Baud (änderbar) und 8E1 (fest).
 - Verbindungsprüfung 12 s, Telegramm-Timeout 15 s, erneuter Versuch nach 5 s. Die Altersgrenzen für Leistung (15 s) und Energie (30 s) sind getrennt einstellbar.
-- Die globale Ausgabe ist standardmässig aktiviert. Das Präfix `KAIFA-HAUS` lässt sich ändern und darf Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten.
+- Mit **Globale Variable** kannst du ausgewählte Werte in allen Flows derselben Node-RED-Instanz abrufen, auch ohne Verbindung zu Ausgang 1. Diese Option ist standardmässig aktiviert. **Präfix Globale Variable** legt den gemeinsamen Namen im globalen Kontext und den Anfang beider Topics fest. Verwende pro Zähler ein eigenes Präfix. Das Standardpräfix `KAIFA-HAUS` lässt sich ändern und darf Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten.
 - Optional enthält `msg.obis` die erkannten OBIS-Codes, DLMS-Typen, Rohwerte und verfügbare Skalierungen und Einheiten. Binärfelder erscheinen als Hexstrings und 64-Bit-Ganzzahlen als Dezimalstrings.
 
 ## Werte auswählen
 
-Für jeden Wert bestimmen **Global** und **Ausgang 1** unabhängig voneinander das Ziel. Die Checkboxen in der Kopfzeile wählen die ganze Spalte an oder ab. Standardmässig sind alle Werte für beide Ziele ausgewählt. Der Hauptschalter **Globale Werte** pausiert alle globalen Schreibvorgänge und erhält die Auswahl.
+Für jeden Wert bestimmen **Global** und **Ausgang 1** unabhängig voneinander das Ziel. Die Checkboxen in der Kopfzeile wählen die ganze Spalte an oder ab. Standardmässig sind alle Werte für beide Ziele ausgewählt. Der Hauptschalter **Globale Variable** pausiert alle globalen Schreibvorgänge und erhält die Auswahl.
 
 Ein leerer alternativer Name übernimmt den Standardnamen. Ein eingetragener Name gilt für beide Ziele. Beispiel für `Leistung.Ein` mit dem Namen `Netz.Bezug` sind `msg.payload["Netz.Bezug"]` und `global.get("KAIFA-HAUS.Netz.Bezug")`. Das globale Präfix wird automatisch vorangestellt. Erlaubt sind Buchstaben (A–Z, a–z, Umlaute und ß), Ziffern, Bindestrich und Unterstrich. Punkte trennen Pfadteile. Namen müssen je Ziel eindeutig sein. Global darf ein Wert keinen anderen Pfad enthalten, etwa `Netz` neben `Netz.Bezug`.
 
