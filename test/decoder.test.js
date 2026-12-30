@@ -32,7 +32,8 @@ test('scale and 64-bit decimal energy from typed DLMS',()=>{
     const q=Buffer.concat([Buffer.from([15,0,0,0,0,0,1,1,2,2,9,6]),Buffer.from('0100010800ff','hex'),Buffer.from([21]),b]);
     assert.equal(decodeValues(q)['Bezug.gesamt'],12345678.901);
 });
-test('Node integration: fragmented telegram, split output, globals, bad checksum, stop and close', async()=>{
+test('Node integration: fragmented telegram, split output, globals, bad checksum, stop and close', async(t)=>{
+    t.mock.method(require('../lib/usb-devices'),'listDevices',()=>[{device:'/dev/ttyUSB7',serial:'SYNTH'}]);
     const cp=require('node:child_process'); const {EventEmitter}=require('node:events'); const {PassThrough,Writable}=require('node:stream');
     const old=cp.spawn; let child, ctor, credentialDef;
     cp.spawn=()=>{const c=new EventEmitter();c.stdout=new PassThrough();c.stderr=new PassThrough();c.stdin=new Writable({write(_c,_e,cb){cb();}});c.stdin.on('finish',()=>setImmediate(()=>c.emit('close',0,null)));c.kill=()=>setImmediate(()=>c.emit('close',0,null));child=c;return c;};
@@ -70,7 +71,7 @@ test('Node integration: fragmented telegram, split output, globals, bad checksum
             "Info.MeterFresh": {alias:"Aktuell"},
             "Info.Connected": {global:false}
         };
-        n = new ctor({device:"/dev/ttyUSB0",serial:"SYNTH",prefix:"Test",valueOptions});
+        n = new ctor({serial:"SYNTH",prefix:"Test",valueOptions});
         n.emit("input",{payload:"start"});
         child.stdout.write(frame(apdu(plaintext()),0x10));
         const payload = sent.at(-1)[0].payload;

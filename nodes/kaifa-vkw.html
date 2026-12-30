@@ -47,7 +47,7 @@ RED.nodes.registerType('kaifa-vkw',{
     defaults:{
         valueOptions:{value:{},validate:function(v){return !selectionError(v,fields);}},
         name:{value:''}, prefix:{value:'KAIFA-HAUS',required:true,validate:function(v){return /^[A-Za-z0-9_-]+$/.test(v)&&!['__proto__','constructor','prototype'].includes(v);}},
-        device:{value:'',required:true},serial:{value:'',required:true},
+        device:{value:''},serial:{value:'',required:true,validate:function(v){return !!String(v || '').trim();}},
         baud:{value:2400,required:true,validate:RED.validators.number()},
         autostart:{value:false},writeGlobals:{value:true},rawObis:{value:false},
         statusPower:{value:true}, statusVoltage:{value:false}, statusCurrent:{value:false}, statusImport:{value:true}, statusExport:{value:false}, statusAge:{value:true}, statusCounters:{value:false},
@@ -94,7 +94,7 @@ RED.nodes.registerType('kaifa-vkw',{
         function refresh(){
             select.empty().append($('<option>').val('').text('USB-Adapter auswählen …'));
             $.getJSON('kaifa-vkw/devices').done(function(devices){
-                devices.forEach(function(d){select.append($('<option>').val(d.device).text(d.device).data('serial',d.serial));});
+                devices.forEach(function(d){select.append($('<option>').val(d.device).text(d.serial + ' — ' + d.device).data('serial',d.serial));});
             }).fail(function(){select.append($('<option>').text('Liste nicht verfügbar – manuell eingeben').prop('disabled',true));});
         }
         select.on('change',function(){if(this.value){$('#node-input-device').val(this.value);$('#node-input-serial').val($(this).find(':selected').data('serial'));}});
@@ -107,7 +107,7 @@ RED.nodes.registerType('kaifa-vkw',{
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
     <div class="form-row"><label for="node-input-prefix" style="width:auto;margin-right:8px">Präfix Globale Variable</label><input type="text" id="node-input-prefix" style="width:55%"></div>
     <div class="form-row"><label for="kaifa-device-list">USB-Auswahl</label><select id="kaifa-device-list" style="width:55%"></select> <button type="button" class="red-ui-button" id="kaifa-refresh">↻</button></div>
-    <div class="form-row"><label for="node-input-device">Gerätepfad</label><input type="text" id="node-input-device" placeholder="/dev/serial/by-id/…"></div>
+    <div class="form-row"><label for="node-input-device">Zuletzt gewählt</label><input type="text" id="node-input-device" readonly placeholder="Automatische Suche per USB-Serial"></div>
     <div class="form-row"><label for="node-input-serial">USB-Serial</label><input type="text" id="node-input-serial"></div>
     <div class="form-row"><label for="node-input-baud">Baudrate</label><input type="number" min="1" id="node-input-baud"> <span>8E1</span></div>
     <div class="form-row"><label for="node-input-meterKey">AES-Schlüssel</label><input type="password" id="node-input-meterKey" autocomplete="new-password" placeholder="32 Hexzeichen"></div>
@@ -157,7 +157,7 @@ RED.nodes.registerType('kaifa-vkw',{
     <ul>
         <li>Freigeschaltete M-Bus-Kundenschnittstelle, passender USB-M-Bus-Pegelwandler und individueller 128-Bit-Zählerschlüssel.</li>
         <li>Node.js ab 18, Node-RED ab 3.0; Linux mit <code>/bin/sh</code>, <code>stty</code>, <code>cat</code> und <code>readlink</code>. Der Dienstbenutzer braucht Zugriff auf den Adapter. Unter Venus OS muss der Adapter von <code>serial-starter</code> ausgenommen sein.</li>
-        <li>USB-Adapter aus der Liste wählen (oder Gerätepfad und USB-Seriennummer manuell eintragen), Schlüssel eingeben und zunächst Autostart deaktivieren.</li>
+        <li>USB-Adapter aus der Liste wählen (oder USB-Serial manuell eintragen), Schlüssel eingeben und zunächst Autostart deaktivieren.</li>
         <li>Alten Leser stoppen und dessen Autostart deaktivieren. Nie zwei Leser am selben USB-Port oder zwei Schreiber mit demselben globalen Präfix betreiben.</li>
         <li>Debug-Nodes an beide Ausgänge anschliessen, deployen und <code>start</code> senden. Messwerte und nachgelagerte Steuerungen prüfen; erst dann Autostart aktivieren.</li>
     </ul>
@@ -165,8 +165,9 @@ RED.nodes.registerType('kaifa-vkw',{
     <dl class="message-properties">
         <dt>Name</dt><dd>Bezeichnung auf der Arbeitsfläche.</dd>
         <dt>Präfix Globale Variable</dt><dd>Das Präfix ist der gemeinsame Name für die Werte eines Zählers im globalen Kontext. Standard ist <code>KAIFA-HAUS</code>. Verwende für jeden Zähler ein eigenes Präfix aus A–Z, a–z, Ziffern, Bindestrichen oder Unterstrichen. Das Präfix bestimmt auch die Topics <code>KAIFA-HAUS/werte</code> und <code>KAIFA-HAUS/fehler</code>, selbst bei deaktivierter globaler Ausgabe. Die Feldnamen in <code>msg.payload</code> bleiben unverändert.</dd>
-        <dt>USB-Auswahl und Gerätepfad</dt><dd>Wähle den Adapter aus der Liste. Die Node übernimmt Gerätepfad und USB-Serial. Mit ↻ aktualisierst du die Liste. Verwende möglichst <code>/dev/serial/by-id/…</code>. Damit kann Linux denselben Adapter auch nach einem Wechsel der USB-Buchse oder der ttyUSB-Nummer wieder zuordnen. Ein Pfad unter <code>/dev/serial/by-path/…</code> hängt vom Anschluss ab.</dd>
-        <dt>USB-Serial</dt><dd>Hier steht die Seriennummer des USB-Adapters. Die Zählernummer findest du separat unter <code>Info.Zaehlernummer</code>. Bei jedem Start und jedem Wiederverbindungsversuch prüft die Node den gespeicherten Gerätepfad und vergleicht die USB-Seriennummer. Sie öffnet den Adapter nur bei Übereinstimmung. Sie sucht andere Anschlüsse nicht automatisch nach der Seriennummer ab. Ist der Pfad ungültig oder hast du den Adapter ersetzt, wähle ihn erneut aus und übernimm die Änderung mit Deploy.</dd>
+        <dt>USB-Auswahl und Zuletzt gewählt</dt><dd>Die Liste zeigt die Seriennummer und den aktuellen Gerätepfad. Mit ↻ aktualisierst du die Liste. Die Auswahl füllt USB-Serial aus. Der zuletzt gewählte Pfad dient nur zur Orientierung und kann sich nach dem Umstecken ändern.</dd>
+        <dt>USB-Serial</dt><dd>Trage die eindeutige Seriennummer des USB-Adapters ein. Die Zählernummer steht separat unter <code>Info.Zaehlernummer</code>. Bei jedem Start und jedem Wiederverbindungsversuch sucht die Node unter <code>/dev/ttyUSB*</code> und <code>/dev/ttyACM*</code> nach dieser Seriennummer. Gross- und Kleinschreibung müssen übereinstimmen. Direkt vor dem Öffnen prüft sie die Nummer erneut. Der gespeicherte Gerätepfad spielt dabei keine Rolle.</dd>
+        <dt>USB-Anschluss wechseln</dt><dd>Du kannst denselben Adapter an eine andere Buchse oder einen anderen Hub anschliessen. Die Node findet ihn automatisch, auch wenn Linux eine neue Gerätenummer vergibt. Ein erneutes Deploy ist dafür nicht nötig. Bei einem Adaptertausch musst du die neue USB-Serial auswählen und die Änderung mit Deploy übernehmen.</dd>
         <dt>Baudrate</dt><dd>2400 Baud als Standard; 8 Datenbits, gerade Parität, 1 Stoppbit (8E1) fest.</dd>
         <dt>AES-Schlüssel</dt><dd>32 Hexzeichen, als Node-RED-Credential gespeichert, nicht als normale Flow-Eigenschaft. Credentials sichern und nicht veröffentlichen.</dd>
         <dt>Probe / Timeout / Retry</dt><dd>12000 / 15000 / 5000 ms: Wartezeit auf erstes gültiges Telegramm, maximaler Abstand gültiger Telegramme und Pause bis zur Wiederverbindung.</dd>
@@ -220,7 +221,9 @@ return msg.payload === undefined ? null : msg;</pre>
     <p>Fehlende Felder überschreiben keine globalen Werte. Ausgewählte Diagnose wird während aktiver Abfrage sekündlich geschrieben; Stop setzt die aktivierten Werte Connected/MeterFresh bei eingeschalteter globaler Ausgabe auf false. Die Werte selbst und deren letzte Zeitstempel bleiben erhalten. Nachgelagerte Steuerungen müssen Aktualität und Plausibilität prüfen, statt alte Werte als gültig anzunehmen.</p>
     <h3>7. Fehlerbehebung</h3>
     <ul>
-        <li><code>KONFIG_UNGUELTIG</code>: Schlüssel, Präfix, Gerätepfad, Seriennummer und positive Zeitgrenzen prüfen.</li>
+        <li><code>KONFIG_UNGUELTIG</code>: Schlüssel, Präfix, USB-Serial und positive Zeitgrenzen prüfen.</li>
+        <li><code>USB_GERAET_FEHLT</code> oder <code>USB_SUCHE_FEHLER</code> – Anschluss, USB-Serial und Leserechte für /dev und /sys prüfen.</li>
+        <li><code>USB_SERIAL_MEHRDEUTIG</code> – mehrere serielle Anschlüsse melden dieselbe Seriennummer. Die Node öffnet keinen davon. Bei fehlendem oder mehrdeutigem Treffer wiederholt sie die Suche nach der eingestellten Retry-Zeit, bis genau ein Anschluss passt oder du den Leser stoppst.</li>
         <li><code>KAIFA_ADAPTER_NICHT_ERKANNT</code>: Details in <code>pruefungen</code> prüfen (fehlender Adapter, Rechte, belegter Port, keine Daten, Rahmen- oder Decoderfehler).</li>
         <li><code>DLMS_NICHT_LESBAR</code>: Zählerschlüssel und Telegrammformat prüfen.</li>
         <li><code>KAIFA_TELEGRAMM_TIMEOUT</code> / <code>USB_DATENSTROM_BEENDET</code>: Adapter, M-Bus-Verbindung und Freischaltung kontrollieren. Der Leser versucht automatisch eine Wiederverbindung.</li>

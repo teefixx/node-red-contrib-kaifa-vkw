@@ -1,32 +1,15 @@
 "use strict";
-const fs = require("node:fs");
-const path = require("node:path");
+const usb = require("../lib/usb-devices");
 const createReader = require("../lib/usb-reader");
 const createStatus = require("../lib/status");
 
 const { fields, selectionError, select } = require("../lib/selection");
 
-function listDevices() {
-    const result = [];
-    for (const dir of ["/dev/serial/by-id", "/dev/serial/by-path"]) {
-        let entries; try { entries = fs.readdirSync(dir); } catch { continue; }
-        for (const entry of entries) {
-            try {
-                const device = path.join(dir, entry);
-                const tty = fs.realpathSync(device);
-                if (!/^\/dev\/tty(?:USB|ACM)\d+$/.test(tty) || !fs.statSync(tty).isCharacterDevice()) continue;
-                let usb = fs.realpathSync(`/sys/class/tty/${path.basename(tty)}/device`);
-                while (usb.startsWith("/sys/") && !fs.existsSync(path.join(usb,"idVendor"))) usb = path.dirname(usb);
-                if (!usb.startsWith("/sys/")) continue;
-                const serial = fs.readFileSync(path.join(usb,"serial"),"utf8").trim();
-                if (serial) result.push({device,serial});
-            } catch { /* disconnected during enumeration */ }
-        }
-    }
-    return result;
-}
 module.exports = function(RED) {
-    RED.httpAdmin.get("/kaifa-vkw/devices", RED.auth.needsPermission("flows.read"), (_req,res) => res.json(listDevices()));
+    RED.httpAdmin.get("/kaifa-vkw/devices", RED.auth.needsPermission("flows.read"), (_req,res) => {
+        try { res.json(usb.listDevices()); }
+        catch { res.status(503).json({error:"USB-Geräteliste nicht verfügbar"}); }
+    });
     function KaifaVkw(config) {
         RED.nodes.createNode(this, config);
         const node = this;
@@ -37,7 +20,7 @@ module.exports = function(RED) {
         const writeGlobals = config.writeGlobals !== false;
         const n = (v,d) => v === undefined || v === "" ? d : Number(v);
         const settings = {
-            SERIAL_DEVICE: String(config.device || ""), SERIAL_USB_SERIAL: String(config.serial || ""),
+            SERIAL_USB_SERIAL: String(config.serial || ""),
             SERIAL_BAUD: n(config.baud,2400), KAIFA_KEY_HEX: String(node.credentials?.meterKey || "").trim(),
             PROBE_TIMEOUT_MS: n(config.probeMs,12000), TELEGRAM_TIMEOUT_MS: n(config.timeoutMs,15000),
             RECONNECT_MS: n(config.reconnectMs,5000), RAW_OBIS: config.rawObis === true
@@ -94,8 +77,8 @@ module.exports = function(RED) {
         });
         function start() {
             if (active || closed) return;
-            if (invalidSelection || !validPrefix || !validFresh || !/^[0-9a-f]{32}$/i.test(settings.KAIFA_KEY_HEX) || !/^\/dev\/(?:tty(?:USB|ACM)\d+|serial\/by-(?:id|path)\/[^/\x00]+)$/.test(settings.SERIAL_DEVICE.trim()) || !settings.SERIAL_USB_SERIAL.trim() || ![settings.SERIAL_BAUD,settings.PROBE_TIMEOUT_MS,settings.TELEGRAM_TIMEOUT_MS,settings.RECONNECT_MS].every(v=>Number.isInteger(v)&&v>0&&v<=2147483647)) {
-                const msg=invalidSelection || "Präfix, USB-Gerät, Seriennummer, AES-Schlüssel oder Freshness-Konfiguration ungültig";
+            if (invalidSelection || !validPrefix || !validFresh || !/^[0-9a-f]{32}$/i.test(settings.KAIFA_KEY_HEX) || !settings.SERIAL_USB_SERIAL.trim() || ![settings.SERIAL_BAUD,settings.PROBE_TIMEOUT_MS,settings.TELEGRAM_TIMEOUT_MS,settings.RECONNECT_MS].every(v=>Number.isInteger(v)&&v>0&&v<=2147483647)) {
+                const msg=invalidSelection || "Präfix, USB-Serial, AES-Schlüssel oder Freshness-Konfiguration ungültig";
                 node.status({fill:"red",shape:"ring",text:"Konfiguration prüfen"});
                 node.send([null,{topic:`${prefix}/fehler`,payload:{code:"KONFIG_UNGUELTIG",meldung:msg}}]); return;
             }

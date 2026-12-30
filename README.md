@@ -29,7 +29,8 @@ Node-RED neu starten. Alternativ lässt sich eine mit `npm pack` erstellte Paket
 
 ## Konfiguration
 
-- Gerätepfad unter `/dev/serial/by-id`, `/dev/serial/by-path`, `/dev/ttyUSB…` oder `/dev/ttyACM…`. **USB-Serial** ist die Seriennummer des Adapters. Die Auswahl übernimmt Pfad und Seriennummer. Bei jedem Start und Wiederverbinden prüft die Node die Seriennummer am gespeicherten Pfad. Sie sucht andere Pfade nicht automatisch ab. Verwende möglichst `/dev/serial/by-id/…` und wähle den Adapter bei einem ungültigen Pfad oder nach Austausch erneut aus.
+- **USB-Serial** ist die eindeutige Seriennummer des USB-Adapters. Wähle den Adapter in der Liste oder trage die Nummer manuell ein. Bei jedem Start und jeder Wiederverbindung sucht die Node unter `/dev/ttyUSB*` und `/dev/ttyACM*` nach der exakt passenden Seriennummer und prüft sie unmittelbar vor dem Öffnen erneut. Der zuletzt gewählte Pfad dient nur zur Orientierung.
+- Nach einem Wechsel der USB-Buchse oder des Hubs ist kein Deploy nötig. Falls kein Anschluss oder mehrere Anschlüsse passen, bleibt der Leser getrennt und sucht nach der Retry-Zeit erneut. Prüfe bei Problemen die Seriennummer und die Leserechte für `/dev` und `/sys`. Bei einem Adaptertausch die neue USB-Serial auswählen und deployen.
 - Serielle Schnittstelle mit 2400 Baud (änderbar) und 8E1 (fest).
 - Verbindungsprüfung 12 s, Telegramm-Timeout 15 s, erneuter Versuch nach 5 s. Die Altersgrenzen für Leistung (15 s) und Energie (30 s) sind getrennt einstellbar.
 - Mit **Globale Variable** kannst du ausgewählte Werte in allen Flows derselben Node-RED-Instanz abrufen, auch ohne Verbindung zu Ausgang 1. Diese Option ist standardmässig aktiviert. **Präfix Globale Variable** legt den gemeinsamen Namen im globalen Kontext und den Anfang beider Topics fest. Verwende pro Zähler ein eigenes Präfix. Das Standardpräfix `KAIFA-HAUS` lässt sich ändern und darf Buchstaben, Ziffern, Bindestriche und Unterstriche enthalten.
